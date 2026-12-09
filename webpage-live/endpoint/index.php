@@ -66,7 +66,7 @@ function q(mysqli $db, array $cfg, string $sql, array $params = []): mysqli_stmt
     return $st;
 }
 
-$st = q($mysqli, $config, 'SELECT id, password_hash, active FROM participants WHERE username = ?', [$user]);
+$st = q($mysqli, $config, 'SELECT id, password_hash, active, enc_key FROM participants WHERE username = ?', [$user]);
 $p = $st->get_result()->fetch_assoc();
 // Always run password_verify (dummy hash if user unknown) to keep timing similar
 $hash = $p['password_hash'] ?? '$2y$10$usesomesillystringforsaltuOq1ZtY1x0aKpYb1Zk4vKkq2X8h5W';
@@ -76,6 +76,7 @@ if (!$p || !$ok || !(int)$p['active']) {
     unauthorized();
 }
 $pid = (int)$p['id'];
+$encKey = ($p['enc_key'] ?? '') !== '' ? $p['enc_key'] : null;
 
 // --- Body: max 64 KB, must be a JSON object ---
 if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > MAX_BODY) respond(413, '{"error":"too large"}');
@@ -93,8 +94,37 @@ function logMessage(mysqli $db, array $cfg, int $pid, string $now, ?string $type
 }
 
 if ($type === 'encrypted') {
-    logMessage($mysqli, $config, $pid, $now, $type, 'encrypted payload not supported', $raw);
-    respond(200);
+    // OwnTracks encryption: base64(nonce[24] . crypto_secretbox(json)), key = passphrase NUL-padded/truncated to 32 bytes.
+    // Failures are logged and answered with 200 so the app does not retry the same message forever.
+    $encRaw = $raw;
+    if ($encKey === null) {
+        logMessage($mysqli, $config, $pid, $now, $type, 'encrypted but no key configured', $encRaw);
+        respond(200);
+    }
+    $bin = is_string($data['data'] ?? null) ? base64_decode($data['data'], true) : false;
+    if ($bin === false || strlen($bin) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+        logMessage($mysqli, $config, $pid, $now, $type, 'encrypted: invalid data field', $encRaw);
+        respond(200);
+    }
+    $key = substr(str_pad($encKey, SODIUM_CRYPTO_SECRETBOX_KEYBYTES, "\0"), 0, SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+    $plain = sodium_crypto_secretbox_open(
+        substr($bin, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($bin, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
+    sodium_memzero($key);
+    if ($plain === false) {
+        logMessage($mysqli, $config, $pid, $now, $type, 'encrypted: decryption failed (wrong key?)', $encRaw);
+        respond(200);
+    }
+    $data = json_decode($plain, true);
+    if (!is_array($data) || ($data !== [] && array_is_list($data))) {
+        logMessage($mysqli, $config, $pid, $now, $type, 'encrypted: decrypted payload is not a JSON object', $encRaw);
+        respond(200);
+    }
+    // From here on the decrypted message is processed (and stored) exactly like a plaintext one.
+    $raw = $plain;
+    $type = is_string($data['_type'] ?? null) ? $data['_type'] : null;
+} elseif ($encKey !== null) {
+    // TODO: status system. For now plaintext from a participant with a key is accepted, only noted in the log file.
+    logLine($config, "PLAINTEXT from participant $pid who has an encryption key");
 }
 if ($type !== 'location') {
     logMessage($mysqli, $config, $pid, $now, $type, 'non-location message', $raw);

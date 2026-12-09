@@ -3,6 +3,7 @@ CREATE TABLE participants (
   username VARCHAR(64) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   tid VARCHAR(8) NOT NULL,
+  enc_key VARCHAR(255) NULL,         -- OwnTracks encryption passphrase (NULL = participant does not encrypt)
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB;

@@ -14,6 +14,12 @@ Everything else (config, schema, CLI tools, logs) lives in `owntracks/`, outside
 6. OwnTracks app: Mode HTTP, URL `https://qubik.mustangy.sk/endpoint`, authentication = username/password.
    If `/endpoint` still answers 301, use `https://qubik.mustangy.sk/endpoint/` (trailing slash) in the app and curl tests.
 
+## Encryption (optional, per participant)
+Existing DB: `mysql owntracks < migrate_enc_key.sql`. Then `php bin/set_key.php alice` (generates a key, shown once; or pass your own, max 32 bytes; `--clear` disables).
+Enter the same key in the app (Settings > Encryption Key). The endpoint decrypts (libsodium secretbox, needs ext-sodium) and stores the **decrypted** JSON in `gps_points`/`message_log`.
+Failed decryptions are logged to `message_log` and answered with 200 (so the app doesn't retry forever). Plaintext from a participant who has a key is still accepted (noted in the log file; a status system is planned).
+`add_participant.php <username> <tid> [enc_key]` can also set the key on creation.
+
 Export: `php bin/export_csv.php alice 2026-11-01 2026-11-08 > alice.csv`
 
 ## Tests (replace PASS)
