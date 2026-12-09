@@ -23,7 +23,16 @@ other_flags=""
 
 # Same trick as in register_all.sh: keys.txt may not end with a newline, in which case
 # `read` would skip the last tag. Appending an empty line fixes it. Blank lines are skipped.
+# A tracker can have several rotating keys: lines in keys.txt sharing the same name.
+# The first key listed for a name is the tracker's canonical key (the one stored in tags and
+# location_data), so data fetched with any of its keys is inserted under that one.
+declare -A canonical
+while read -r arg1 arg2 name; do
+    [[ -z "$arg1" ]] && continue
+    [[ -z "${canonical[$name]}" ]] && canonical[$name]="$arg1"
+done < <(cat "$KEYS_FILE"; echo "")
+
 while read -u 9 -r arg1 arg2 name; do
     [[ -z "$arg1" ]] && continue
-    python3 fetch_tag_locations.py "$arg1" "$arg2" | python3 insert_tag.py "$user" "$password" "$arg1" $other_flags -v
+    python3 fetch_tag_locations.py "$arg1" "$arg2" | python3 insert_tag.py "$user" "$password" "${canonical[$name]}" $other_flags -v
 done 9< <(cat "$KEYS_FILE"; echo "")
