@@ -10,3 +10,7 @@ topography_resources/*
 __pycache__
 owntracks/db.php
 owntracks/logs/
+
+data-collecting/keys/
+*.keys
+*.json
