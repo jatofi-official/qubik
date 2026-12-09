@@ -1,13 +1,12 @@
 #!/bin/bash
 
-# Run from the script's own folder so db.txt, keys.txt and the python scripts are found
+# Run from the script's own folder so db.txt, the keys folder and the python scripts are found
 # no matter where (cron, other directory) this is started from.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
-# Override with e.g. DB_FILE=/path/db.txt KEYS_FILE=/path/keys.txt ./fetch_all.sh
-# By default db.txt / keys.txt are looked for here, then in the repo root (one folder up).
-DB_FILE="${DB_FILE:-$([[ -f db.txt ]] && echo db.txt || echo ../db.txt)}"
-KEYS_FILE="${KEYS_FILE:-$([[ -f keys.txt ]] && echo keys.txt || echo ../keys.txt)}"
+# Override with e.g. DB_FILE=/path/db.txt KEYS_DIR=/path/keys ./fetch_all.sh
+DB_FILE="${DB_FILE:-db.txt}"
+KEYS_DIR="${KEYS_DIR:-keys}"
 
 {
     read user
@@ -21,18 +20,27 @@ other_flags=""
 [[ -n "$database" ]] && other_flags="$other_flags -database $database"
 
 
-# Same trick as in register_all.sh: keys.txt may not end with a newline, in which case
-# `read` would skip the last tag. Appending an empty line fixes it. Blank lines are skipped.
-# A tracker can have several rotating keys: lines in keys.txt sharing the same name.
-# The first key listed for a name is the tracker's canonical key (the one stored in tags and
-# location_data), so data fetched with any of its keys is inserted under that one.
-declare -A canonical
-while read -r arg1 arg2 name; do
-    [[ -z "$arg1" ]] && continue
-    [[ -z "${canonical[$name]}" ]] && canonical[$name]="$arg1"
-done < <(cat "$KEYS_FILE"; echo "")
-
-while read -u 9 -r arg1 arg2 name; do
-    [[ -z "$arg1" ]] && continue
-    python3 fetch_tag_locations.py "$arg1" "$arg2" | python3 insert_tag.py "$user" "$password" "${canonical[$name]}" $other_flags -v
-done 9< <(cat "$KEYS_FILE"; echo "")
+# Every tag has a keys/<name>.keys file (OpenHaystack format): blocks of
+# "Private key / Advertisement key / Hashed adv key", one block per rotating key.
+# The first block is the tracker's canonical key (the one stored in tags and location_data),
+# so data fetched with any of its keys is inserted under that one.
+for file in "$KEYS_DIR"/*.keys; do
+    [[ -e "$file" ]] || continue
+    canonical=""
+    private=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        case "$line" in
+            "Private key:"*)
+                private="${line#Private key:}"
+                private="${private# }"
+                ;;
+            "Hashed adv key:"*)
+                hashed="${line#Hashed adv key:}"
+                hashed="${hashed# }"
+                [[ -z "$canonical" ]] && canonical="$hashed"
+                python3 fetch_tag_locations.py "$hashed" "$private" </dev/null | python3 insert_tag.py "$user" "$password" "$canonical" $other_flags -v
+                ;;
+        esac
+    done < "$file"
+done

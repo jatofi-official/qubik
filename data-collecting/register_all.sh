@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# Run from the script's own folder so db.txt and the keys/ folder are found.
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+
 {
     read user
     read password
@@ -11,9 +14,9 @@ other_flags=""
 [[ -n "$host" ]] && other_flags="$other_flags -host $host"
 [[ -n "$database" ]] && other_flags="$other_flags -database $database"
 
-# I used AI to help me with the custom input
-# It creates a custom output pipe which has the content of keys.txt, 
-# in addition the file always ends with an endline, otherwise the last line was not read.
-while read -u 9 -r arg1 arg2 name; do
-    python3 register_tag.py "$user" "$password" "$name" "$arg1" $other_flags -v
-done 9< <(cat keys.txt; echo "")
+# Registers every tag that has a keys/<name>.keys (and keys/<name>.json) file.
+for file in keys/*.keys; do
+    [[ -e "$file" ]] || continue
+    name="$(basename "$file" .keys)"
+    python3 register_tag.py "$user" "$password" "$name" $other_flags -v
+done
