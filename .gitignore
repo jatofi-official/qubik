@@ -14,3 +14,7 @@ owntracks/logs/
 data-collecting/keys/
 *.keys
 *.json
+
+status/db_auth.php
+status/db_tags.php
+status/logs/

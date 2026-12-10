@@ -1,0 +1,9 @@
+# Pass the Authorization header to PHP (Apache + PHP-FPM drops it by default)
+CGIPassAuth On
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+DirectoryIndex index.php
+DirectorySlash Off
+Options -Indexes
