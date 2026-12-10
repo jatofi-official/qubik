@@ -101,9 +101,9 @@ $owntracks = section(function () {
 $tagTracker = section(function () {
     require dirname(__DIR__, 2) . '/status/db_tags.php'; // defines $tagsDb
     if ($tagsDb->connect_errno) throw new RuntimeException('connect ' . $tagsDb->connect_errno);
-    // location_data.time is in the server time zone, so compare with NOW() in MySQL.
+    // location_data.time is stored in UTC (Apple report times), so compare with UTC_TIMESTAMP(), not NOW().
     return rows($tagsDb,
-        'SELECT t.name AS name, TIMESTAMPDIFF(SECOND, MAX(l.time), NOW()) AS seconds_ago
+        'SELECT t.name AS name, TIMESTAMPDIFF(SECOND, MAX(l.time), UTC_TIMESTAMP()) AS seconds_ago
          FROM tags t LEFT JOIN location_data l ON l.hashed_key = t.hashed_key
          GROUP BY t.id, t.name ORDER BY t.name');
 }, 'tag_tracker');
