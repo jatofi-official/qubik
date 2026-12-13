@@ -1,5 +1,6 @@
 import base64
 import json
+import sys
 import requests
 import struct
 from datetime import datetime, timedelta
@@ -102,7 +103,8 @@ try:
         'days': DAYS_BACK
     }
     
-    r = requests.post(ENDPOINT, json=request_data)
+    r = requests.post(ENDPOINT, json=request_data, timeout=60)
+    r.raise_for_status()
     results = r.json().get('results', [])
     
     if verbose:
@@ -135,7 +137,8 @@ try:
                 print(json.dumps(output_data))
 
         except Exception as e:
-            print(f"Exception: {e}")
+            print(f"Could not decrypt a report: {e!r}", file=sys.stderr)
 
 except Exception as e:
-    print(f"Network error: {e}")
+    print(f"Fetching from {ENDPOINT} failed: {e}", file=sys.stderr)
+    sys.exit(1)
